@@ -387,5 +387,45 @@ class BasePDFGenerator(ProfileGenerator):
             y = numpy.interp(r, rcalc, y)
         return y
 
+    def compute_derivatives(self, x, parameters):
+        """Compute the PDF's derivatives with respect to scale and
+        qdamp.
+
+        srreal multiplies the PDF by scale and by the resolution envelope
+        exp(-(qdamp r)^2 / 2), so both derivatives follow from the PDF
+        already calculated, without calculating it again: the PDF over
+        scale, and -qdamp r^2 times the PDF. Every other Parameter, and
+        scale when it is zero, is left out, so
+        ``FitRecipe.compute_jacobian`` differentiates it by finite
+        differences.
+
+        Parameters
+        ----------
+        x : numpy.ndarray
+            The r-values the PDF is calculated at.
+        parameters : list of Parameter
+            The generator's Parameters that free variables of the fit
+            reach.
+
+        Returns
+        -------
+        dict
+            The derivative of the PDF at ``x`` for scale and qdamp, when
+            they are in ``parameters``, keyed by Parameter.
+        """
+        if numpy.array_equal(x, self.profile.x):
+            pdf = self.value
+        else:
+            pdf = self(x)
+        scale = self.scale.get_value()
+        qdamp = self.qdamp.get_value()
+        derivatives = {}
+        for parameter in parameters:
+            if parameter is self.scale and scale != 0:
+                derivatives[parameter] = pdf / scale
+            elif parameter is self.qdamp:
+                derivatives[parameter] = -qdamp * x**2 * pdf
+        return derivatives
+
 
 # End class BasePDFGenerator
