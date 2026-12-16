@@ -339,14 +339,16 @@ def test_debye_generator_matches_calculator(ni_pdffit_structure):
 # again, and leaves the others out for FitRecipe.compute_jacobian to
 # differentiate by finite differences.
 @pytest.mark.parametrize(
-    "input_generator_class, input_scale, input_parameter_names, "
-    "expected_parameter_names",
+    "input_generator_class, input_scale, input_qdamp, input_r, "
+    "input_parameter_names, expected_parameter_names",
     [
         pytest.param(  # C1: A PDFGenerator is asked for scale and qdamp.
             # Expected: The derivatives of both match the PDF's central
             # differences.
             PDFGenerator,
             0.8,
+            0.06,
+            np.arange(1, 10, 0.1),
             ["scale", "qdamp"],
             ["scale", "qdamp"],
             id="pdf-generator-scale-and-qdamp",
@@ -357,6 +359,8 @@ def test_debye_generator_matches_calculator(ni_pdffit_structure):
             # differences.
             DebyePDFGenerator,
             0.8,
+            0.06,
+            np.arange(1, 10, 0.1),
             ["scale", "qdamp"],
             ["scale", "qdamp"],
             id="debye-generator-scale-and-qdamp",
@@ -367,6 +371,8 @@ def test_debye_generator_matches_calculator(ni_pdffit_structure):
             # the PDF's central difference. delta2 is left out.
             PDFGenerator,
             0.8,
+            0.06,
+            np.arange(1, 10, 0.1),
             ["scale", "delta2"],
             ["scale"],
             id="peak-width-left-out",
@@ -378,9 +384,37 @@ def test_debye_generator_matches_calculator(ni_pdffit_structure):
             # derivative can't be found from a zero PDF.
             PDFGenerator,
             0.0,
+            0.06,
+            np.arange(1, 10, 0.1),
             ["scale", "qdamp"],
             ["qdamp"],
             id="zero-scale-left-out",
+        ),
+        pytest.param(  # C5: A PDFGenerator with a negative qdamp, for which
+            # srreal turns the resolution envelope off, is asked for scale
+            # and qdamp.
+            # Expected: Both derivatives are given and match the PDF's
+            # central differences; the qdamp derivative is zero.
+            PDFGenerator,
+            0.8,
+            -0.02,
+            np.arange(1, 10, 0.1),
+            ["scale", "qdamp"],
+            ["scale", "qdamp"],
+            id="negative-qdamp-zero-derivative",
+        ),
+        pytest.param(  # C6: A PDFGenerator on unevenly spaced r-values is
+            # asked for scale and qdamp.
+            # Expected: Only the scale derivative is given, and it matches
+            # the PDF's central difference. qdamp is left out, because the
+            # PDF is interpolated from srreal's even grid.
+            PDFGenerator,
+            0.8,
+            0.06,
+            np.geomspace(1, 10, 90),
+            ["scale", "qdamp"],
+            ["scale"],
+            id="uneven-r-qdamp-left-out",
         ),
     ],
 )
@@ -388,18 +422,19 @@ def test_compute_derivatives(
     ni_pdffit_structure,
     input_generator_class,
     input_scale,
+    input_qdamp,
+    input_r,
     input_parameter_names,
     expected_parameter_names,
 ):
-    # Set up a generator for the Ni PDF at r = 1, 1.1, ..., 9.9.
+    # Set up a generator for the Ni PDF at the given r-values.
     generator = input_generator_class()
     generator.set_qmax(27.0)
     generator.set_structure(ni_pdffit_structure)
     generator.scale.set_value(input_scale)
-    generator.qdamp.set_value(0.06)
+    generator.qdamp.set_value(input_qdamp)
     profile = Profile()
-    r = np.arange(1, 10, 0.1)
-    profile.set_observed_profile(r, np.zeros_like(r))
+    profile.set_observed_profile(input_r, np.zeros_like(input_r))
     generator.set_profile(profile)
     # Compute the derivatives of the PDF.
     input_parameters = [generator.get(name) for name in input_parameter_names]
